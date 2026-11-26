@@ -7,6 +7,7 @@ from frappe import _
 from frappe.utils import cint, validate_email_address
 
 from uganda_compliance.efris.api_classes.efris_api import get_server_time
+from uganda_compliance.efris.offer import ONLINE_PAYMENT_URL, SETUP_SERVICE_URL
 from uganda_compliance.efris.doctype.e_invoicing_settings.e_invoicing_settings import (
 	OFFLINE_ENABLER,
 	ONLINE_URA,
@@ -44,10 +45,22 @@ def validate_efris_input(args):
 	if not seller_email(args):
 		frappe.throw(_("EFRIS needs the seller's email"))
 	validate_email_address(seller_email(args), throw=True)
-	if args.get("efris_connection_mode") == OFFLINE_ENABLER and not (
-		args.get("efris_device_no") and args.get("efris_enabler_url")
+	if (
+		connection_mode(args) == OFFLINE_ENABLER
+		and not wants_setup_service(args)
+		and not (args.get("efris_device_no") and args.get("efris_enabler_url"))
 	):
 		frappe.throw(_("Offline Enabler mode needs the Device No and the Enabler URL"))
+
+
+def connection_mode(args):
+	"""Offline Enabler is the wizard's free, recommended default."""
+	return args.get("efris_connection_mode") or OFFLINE_ENABLER
+
+
+def wants_setup_service(args):
+	"""We install the enabler, so its device number comes later."""
+	return connection_mode(args) == OFFLINE_ENABLER and cint(args.get("efris_setup_service"))
 
 
 def seller_email(args):
@@ -61,6 +74,7 @@ def setup_efris(args):
 	set_payment_modes()
 	settings = save_settings(company, args)
 	notify_connection_result(settings, args)
+	notify_payment_link(settings, args)
 
 
 def set_company_details(company, args):
@@ -98,7 +112,7 @@ def save_settings(company, args):
 			"company": company,
 			"tin": args.get("efris_tin"),
 			"device_no": args.get("efris_device_no"),
-			"connection_mode": args.get("efris_connection_mode") or ONLINE_URA,
+			"connection_mode": connection_mode(args),
 			"enabler_url": args.get("efris_enabler_url"),
 			"sandbox_mode": cint(args.get("efris_sandbox")),
 			"output_vat_account": vat_account,
@@ -123,10 +137,34 @@ def notify_connection_result(settings, args):
 			subject = _("EFRIS could not connect ({0}). Check E Invoicing Settings.").format(
 				settings.connection_mode
 			)
+	elif wants_setup_service(args):
+		subject = _("EFRIS starts once our team has installed the enabler and entered its Device No.")
 	else:
 		# the connection test refuses to run on disabled settings
 		subject = _("EFRIS is not on yet: finish E Invoicing Settings (for Online, upload the private key).")
-	frappe.get_doc(
+	notify(settings, args, subject)
+
+
+def notify_payment_link(settings, args):
+	"""Paid services start once the hub has the payment; this app never checks or locks."""
+	if settings.connection_mode == ONLINE_URA:
+		notify(
+			settings,
+			args,
+			_("Pay for EFRIS Online: {0}").format(ONLINE_PAYMENT_URL),
+			link=ONLINE_PAYMENT_URL,
+		)
+	elif wants_setup_service(args):
+		notify(
+			settings,
+			args,
+			_("Pay for the enabler setup, then we book the visit: {0}").format(SETUP_SERVICE_URL),
+			link=SETUP_SERVICE_URL,
+		)
+
+
+def notify(settings, args, subject, link=None):
+	doc = frappe.get_doc(
 		{
 			"doctype": "Notification Log",
 			"subject": subject,
@@ -135,4 +173,7 @@ def notify_connection_result(settings, args):
 			"document_type": "E Invoicing Settings",
 			"document_name": settings.name,
 		}
-	).insert(ignore_permissions=True)
+	)
+	if link:
+		doc.link = link
+	doc.insert(ignore_permissions=True)

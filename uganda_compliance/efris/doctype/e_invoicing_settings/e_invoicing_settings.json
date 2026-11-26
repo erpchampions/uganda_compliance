@@ -325,11 +325,11 @@
   },
   {
    "default": "Online (URA)",
-   "description": "Online (URA): ERPNext signs and sends to URA directly. Offline Enabler: ERPNext sends to the URA Offline-Mode Enabler, which holds the key and syncs with URA.",
+   "description": "Offline Enabler (recommended, free): ERPNext sends to the URA Offline-Mode Enabler, which holds the key, prints fiscal receipts without internet and syncs with URA. Online (URA): ERPNext signs and sends to URA directly; a paid yearly service from ERP Champions.",
    "fieldname": "connection_mode",
    "fieldtype": "Select",
    "label": "Connection Mode",
-   "options": "Online (URA)\nOffline Enabler"
+   "options": "Offline Enabler\nOnline (URA)"
   },
   {
    "depends_on": "eval:doc.connection_mode == 'Offline Enabler'",
@@ -348,7 +348,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-04 12:00:00.000000",
+ "modified": "2026-11-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "EFRIS",
  "name": "E Invoicing Settings",

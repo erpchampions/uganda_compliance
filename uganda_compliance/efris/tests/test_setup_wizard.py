@@ -2,6 +2,7 @@
 
 import frappe
 
+from uganda_compliance.efris.offer import ONLINE_PAYMENT_URL, SETUP_SERVICE_URL, launch_offer_on
 from uganda_compliance.efris.setup_wizard import get_setup_stages, setup_efris
 from uganda_compliance.efris.tests.efris_test_utils import TEST_TIN, ensure_item_group
 from uganda_compliance.efris.tests.test_connection_modes import ENABLER_DEVICE, ENABLER_URL, fake_http
@@ -43,6 +44,14 @@ class TestEfrisWizardInput(EfrisTestCase):
 		):
 			with self.subTest(bad), self.assertRaises(frappe.ValidationError):
 				get_setup_stages(wizard_args(**bad))
+
+	def test_setup_service_needs_no_device_yet(self):
+		args = wizard_args(efris_setup_service=1, efris_device_no="", efris_enabler_url="")
+		self.assertEqual(len(get_setup_stages(args)), 1)
+
+	def test_launch_offer_ends_after_31_january_2027(self):
+		self.assertTrue(launch_offer_on("2027-01-31"))
+		self.assertFalse(launch_offer_on("2027-02-01"))
 
 	def test_seller_email_defaults_to_the_owners_email(self):
 		(stage,) = get_setup_stages(wizard_args(efris_seller_email=""))
@@ -100,6 +109,14 @@ class TestEfrisWizardSetup(EfrisTestCase):
 			setup_efris(wizard_args(**overrides))
 		return http
 
+	def setUp(self):
+		super().setUp()
+		frappe.db.delete("Notification Log", {"for_user": OWNER})
+
+	def note_like(self, pattern):
+		name = frappe.db.get_value("Notification Log", {"for_user": OWNER, "subject": ["like", pattern]})
+		return name and frappe.get_doc("Notification Log", name)
+
 	def settings(self):
 		return frappe.get_doc("E Invoicing Settings", {"company": COMPANY})
 
@@ -126,8 +143,24 @@ class TestEfrisWizardSetup(EfrisTestCase):
 		http = self.run_wizard(efris_connection_mode="Online (URA)", efris_enabler_url="", efris_device_no="")
 		self.assertEqual(self.settings().enabled, 0)
 		self.assertEqual(http.calls, [], "nothing to test yet, and the wizard must not fail on it")
-		note = frappe.get_last_doc("Notification Log", {"for_user": OWNER})
-		self.assertIn("upload the private key", note.subject)
+		self.assertTrue(self.note_like("%upload the private key%"))
+		pay = self.note_like("Pay for EFRIS Online%")
+		self.assertEqual(pay.link, ONLINE_PAYMENT_URL)
+
+	def test_offline_is_the_default_and_free(self):
+		args = wizard_args()
+		del args["efris_connection_mode"]
+		with fake_http():
+			setup_efris(args)
+		self.assertEqual(self.settings().connection_mode, "Offline Enabler")
+		self.assertFalse(self.note_like("Pay for%"), "the free mode asks for no payment")
+
+	def test_setup_service_waits_for_our_visit_and_links_to_payment(self):
+		http = self.run_wizard(efris_setup_service=1, efris_device_no="")
+		self.assertEqual(self.settings().enabled, 0)
+		self.assertEqual(http.calls, [])
+		self.assertTrue(self.note_like("%our team has installed the enabler%"))
+		self.assertEqual(self.note_like("Pay for the enabler setup%").link, SETUP_SERVICE_URL)
 
 	def test_failed_connection_does_not_fail_the_wizard(self):
 		with fake_http() as http:
