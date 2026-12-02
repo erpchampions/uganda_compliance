@@ -306,7 +306,9 @@ class EInvoiceAPI:
 
 	@staticmethod
 	def synchronize_e_invoice(doc):        
-		if doc.get('einvoice_status') == 'EFRIS Generated':
+		# the invoice field is efris_einvoice_status; an invoice already with URA has a submitted
+		# E Invoice, which must not be saved again ("Not allowed to change ... after submission")
+		if 'EFRIS Generated' in (doc.get('einvoice_status'), doc.get('efris_einvoice_status')) or doc.get('efris_irn'):
 			efris_log_info('synchronize skipped for EFRIS Generated invoice ')
 			return
 		if frappe.db.exists('E Invoice', doc.name):
