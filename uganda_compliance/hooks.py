@@ -238,7 +238,10 @@ doc_events = {
         "validate": [
             "uganda_compliance.efris.api_classes.e_invoice.copy_efris_fields",
             "uganda_compliance.efris.api_classes.e_invoice.sync_additional_discount_percentage"
-        ]
+        ],
+        # submit runs validate + before_submit, not before_save: rebuild the EFRIS discount lines
+        # for an invoice submitted straight away after a discount change
+        "before_submit": "uganda_compliance.efris.api_classes.e_invoice.calculate_additional_discounts",
 
     },
     "Item": {
@@ -284,6 +287,9 @@ doc_events = {
             "uganda_compliance.efris.api_classes.e_invoice.calculate_additional_discounts",
         ],
         "validate": "uganda_compliance.efris.api_classes.e_invoice.sync_additional_discount_percentage",
+        # the POS saves the draft at Checkout and Complete Order submits it: a discount typed on the
+        # payment screen never reached before_save, so the EFRIS discount lines went to URA as 0
+        "before_submit": "uganda_compliance.efris.api_classes.e_invoice.calculate_additional_discounts",
     }
 
 }
