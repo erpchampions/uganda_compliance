@@ -142,3 +142,17 @@ bench --site <site> set-config efris_default_connection_mode "Offline Enabler"
 ```
 
 Any other value, or no value, means Online. The server uses the same default when the wizard doesn't send a mode (`efris/setup_wizard.py: default_connection_mode`).
+
+### The slide (6 Dec 2026)
+
+The two modes are two cards, and tapping a card is the choice; there is no separate dropdown. The default card comes first and says Recommended. Each card has one line about what the mode does, plus one price line for Online. The full price list (launch offer, support, the manufacturers' rate, the paid set-up) is folded under "See prices and what's included". Prices still come only from `efris/offer.py`.
+
+**Free Till King on a local install: nothing to answer about the enabler.** The installer sets up URA's enabler on the same computer and writes its details into the site config:
+
+```
+bench --site <site> set-config efris_default_connection_mode "Offline Enabler"
+bench --site <site> set-config efris_device_no "<the enabler's TCS number>"
+bench --site <site> set-config efris_enabler_url "<only if not http://127.0.0.1:9880/...>"
+```
+
+The Offline card then reads "Already set up on this computer. Nothing else to do." The wizard hides Device No, Enabler URL and "Set it up for me". It asks for no payment, and EFRIS is switched on at the end of the wizard. A hosted site ignores `efris_device_no` unless it is also set to Offline.

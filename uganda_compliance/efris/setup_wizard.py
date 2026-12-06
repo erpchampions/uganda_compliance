@@ -14,6 +14,8 @@ from uganda_compliance.efris.doctype.e_invoicing_settings.e_invoicing_settings i
 )
 from uganda_compliance.tillking import get_missing_credentials
 
+DEFAULT_ENABLER_URL = "http://127.0.0.1:9880/efristcs/ws/tcsapp/getInformation"
+
 # ERPNext's preset Modes of Payment -> EFRIS Payment Mode (fixture)
 PAYMENT_MODES = {
 	"Cash": "102:Cash",
@@ -48,7 +50,7 @@ def validate_efris_input(args):
 	if (
 		connection_mode(args) == OFFLINE_ENABLER
 		and not wants_setup_service(args)
-		and not (args.get("efris_device_no") and args.get("efris_enabler_url"))
+		and not (device_no(args) and enabler_url(args))
 	):
 		frappe.throw(_("Offline Enabler mode needs the Device No and the Enabler URL"))
 
@@ -61,8 +63,28 @@ def default_connection_mode():
 
 
 def boot_session(bootinfo):
-	"""The wizard's EFRIS slide preselects the same default the server falls back to."""
+	"""The wizard's EFRIS slide preselects the same default the server falls back to, and
+	skips the enabler questions when the installer already answered them."""
 	bootinfo.efris_default_connection_mode = default_connection_mode()
+	bootinfo.efris_enabler_ready = enabler_from_installer()
+
+
+def enabler_from_installer():
+	"""The Till King installer sets up URA's enabler on the same computer and writes its
+	``efris_device_no`` (and ``efris_enabler_url`` if not the usual one) into the site config."""
+	return default_connection_mode() == OFFLINE_ENABLER and bool(frappe.conf.get("efris_device_no"))
+
+
+def device_no(args):
+	return args.get("efris_device_no") or (enabler_from_installer() and frappe.conf.get("efris_device_no")) or ""
+
+
+def enabler_url(args):
+	if args.get("efris_enabler_url"):
+		return args.get("efris_enabler_url")
+	if enabler_from_installer():
+		return frappe.conf.get("efris_enabler_url") or DEFAULT_ENABLER_URL
+	return ""
 
 
 def connection_mode(args):
@@ -122,9 +144,9 @@ def save_settings(company, args):
 		{
 			"company": company,
 			"tin": args.get("efris_tin"),
-			"device_no": args.get("efris_device_no"),
+			"device_no": device_no(args),
 			"connection_mode": connection_mode(args),
-			"enabler_url": args.get("efris_enabler_url"),
+			"enabler_url": enabler_url(args),
 			"sandbox_mode": cint(args.get("efris_sandbox")),
 			"output_vat_account": vat_account,
 			"input_vat_account": vat_account,

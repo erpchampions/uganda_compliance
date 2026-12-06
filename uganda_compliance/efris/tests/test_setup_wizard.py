@@ -166,6 +166,34 @@ class TestEfrisWizardSetup(EfrisTestCase):
 		self.assertEqual(self.settings().connection_mode, "Offline Enabler")
 		self.assertFalse(self.note_like("Pay for%"), "the free mode asks for no payment")
 
+	def test_installer_answers_the_enabler_questions(self):
+		"""Free Till King on a local install: Offline, nothing to type about the enabler, nothing to pay."""
+		args = wizard_args(efris_device_no="", efris_enabler_url="")
+		del args["efris_connection_mode"]
+		conf = {
+			"efris_default_connection_mode": "Offline Enabler",
+			"efris_device_no": ENABLER_DEVICE,
+			"efris_enabler_url": ENABLER_URL,
+		}
+		boot = frappe._dict()
+		with patch.dict(frappe.conf, conf), fake_http() as http:
+			self.assertTrue(get_setup_stages(args), "no questions left unanswered")
+			boot_session(boot)
+			setup_efris(args)
+		self.assertTrue(boot.efris_enabler_ready)
+		s = self.settings()
+		self.assertEqual((s.connection_mode, s.device_no, s.enabler_url), ("Offline Enabler", ENABLER_DEVICE, ENABLER_URL))
+		self.assertEqual(s.enabled, 1)
+		self.assertEqual([c.url for c in http.calls], [ENABLER_URL])
+		self.assertFalse(self.note_like("Pay for%"))
+
+	def test_hosted_site_ignores_installer_keys(self):
+		"""A device number in a hosted site's config must not turn on Offline by itself."""
+		boot = frappe._dict()
+		with patch.dict(frappe.conf, {"efris_default_connection_mode": None, "efris_device_no": ENABLER_DEVICE}):
+			boot_session(boot)
+		self.assertFalse(boot.efris_enabler_ready)
+
 	def test_boot_carries_the_default_for_the_slide(self):
 		boot = frappe._dict()
 		with patch.dict(frappe.conf, {"efris_default_connection_mode": "nonsense"}):
