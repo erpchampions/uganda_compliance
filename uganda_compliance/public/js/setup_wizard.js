@@ -3,6 +3,10 @@ frappe.setup.on("before_load", function () {
 
 	const OFFLINE = "Offline Enabler";
 	const ONLINE = "Online (URA)";
+	// Online on hosted sites; a local install's site config makes it Offline (efris/setup_wizard.py)
+	const DEFAULT_MODE = frappe.boot.efris_default_connection_mode === OFFLINE ? OFFLINE : ONLINE;
+	const recommended = (mode) =>
+		mode === DEFAULT_MODE ? `<span class="indicator-pill blue">${__("Recommended")}</span>` : "";
 	const is_offline = "eval:doc.efris_connection_mode=='Offline Enabler'";
 	const is_online = "eval:doc.efris_connection_mode=='Online (URA)'";
 	const ugx = (n) => "UGX " + format_number(n, null, 0);
@@ -16,17 +20,20 @@ frappe.setup.on("before_load", function () {
 					frappe.datetime.str_to_user(o.launch_until),
 				])}</span>`
 			: `<b>${ugx(o.online_ugx)} / USD ${o.online_usd}</b> ${__("a year")}`;
-		return `<div style="display:grid;gap:10px;margin-bottom:8px">
-			<div style="border:2px solid var(--primary);border-radius:var(--border-radius-md);padding:10px 12px">
+		const card = (mode) =>
+			mode === DEFAULT_MODE
+				? "border:2px solid var(--primary);border-radius:var(--border-radius-md);padding:10px 12px"
+				: "border:1px solid var(--border-color);border-radius:var(--border-radius-md);padding:10px 12px";
+		const offline_card = `<div style="${card(OFFLINE)}">
 				<b>${__("Offline Enabler")}</b>
-				<span class="indicator-pill blue">${__("Recommended")}</span>
+				${recommended(OFFLINE)}
 				<span class="indicator-pill green">${__("Free")}</span>
 				<div class="text-muted small">${__(
 					"URA's enabler runs beside ERPNext. Fiscal receipts print even when the internet is down; invoices reach URA when it is back."
 				)}</div>
-			</div>
-			<div style="border:1px solid var(--border-color);border-radius:var(--border-radius-md);padding:10px 12px">
-				<b>${__("Online")}</b> <span class="indicator-pill gray">${__("Paid · yearly")}</span>
+			</div>`;
+		const online_card = `<div style="${card(ONLINE)}">
+				<b>${__("Online")}</b> ${recommended(ONLINE)} <span class="indicator-pill gray">${__("Paid · yearly")}</span>
 				<div class="text-muted small">${__(
 					"Straight to URA over the internet, no enabler to run. Sales wait when the internet is down."
 				)}</div>
@@ -35,8 +42,9 @@ frappe.setup.on("before_load", function () {
 					"Support and updates for 12 months; renew at full price only if you want. Manufacturers: {0} / USD {1} a year.",
 					[ugx(o.manufacturer_ugx), o.manufacturer_usd]
 				)}</div>
-			</div>
-		</div>`;
+			</div>`;
+		const cards = DEFAULT_MODE === ONLINE ? online_card + offline_card : offline_card + online_card;
+		return `<div style="display:grid;gap:10px;margin-bottom:8px">${cards}</div>`;
 	}
 
 	frappe.setup.add_slide({
@@ -57,8 +65,8 @@ frappe.setup.on("before_load", function () {
 				fieldname: "efris_connection_mode",
 				label: __("How should invoices reach URA?"),
 				fieldtype: "Select",
-				options: [OFFLINE, ONLINE],
-				default: OFFLINE,
+				options: DEFAULT_MODE === ONLINE ? [ONLINE, OFFLINE] : [OFFLINE, ONLINE],
+				default: DEFAULT_MODE,
 			},
 			{
 				fieldname: "efris_setup_service",

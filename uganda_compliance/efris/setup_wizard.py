@@ -53,9 +53,20 @@ def validate_efris_input(args):
 		frappe.throw(_("Offline Enabler mode needs the Device No and the Enabler URL"))
 
 
+def default_connection_mode():
+	"""Hosted sites (Frappe Cloud, demos) default to Online (URA). A local install, such as the
+	Till King installer, sets ``efris_default_connection_mode: "Offline Enabler"`` in its site config."""
+	mode = frappe.conf.get("efris_default_connection_mode")
+	return mode if mode in (ONLINE_URA, OFFLINE_ENABLER) else ONLINE_URA
+
+
+def boot_session(bootinfo):
+	"""The wizard's EFRIS slide preselects the same default the server falls back to."""
+	bootinfo.efris_default_connection_mode = default_connection_mode()
+
+
 def connection_mode(args):
-	"""Offline Enabler is the wizard's free, recommended default."""
-	return args.get("efris_connection_mode") or OFFLINE_ENABLER
+	return args.get("efris_connection_mode") or default_connection_mode()
 
 
 def wants_setup_service(args):

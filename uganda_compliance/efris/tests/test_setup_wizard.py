@@ -1,9 +1,11 @@
 """EFRIS slide of the setup wizard: stages run through the real functions, HTTP faked."""
 
+from unittest.mock import patch
+
 import frappe
 
 from uganda_compliance.efris.offer import ONLINE_PAYMENT_URL, SETUP_SERVICE_URL, launch_offer_on
-from uganda_compliance.efris.setup_wizard import get_setup_stages, setup_efris
+from uganda_compliance.efris.setup_wizard import boot_session, get_setup_stages, setup_efris
 from uganda_compliance.efris.tests.efris_test_utils import TEST_TIN, ensure_item_group
 from uganda_compliance.efris.tests.test_connection_modes import ENABLER_DEVICE, ENABLER_URL, fake_http
 from uganda_compliance.efris.tests.test_efris_queue import EfrisTestCase
@@ -147,13 +149,28 @@ class TestEfrisWizardSetup(EfrisTestCase):
 		pay = self.note_like("Pay for EFRIS Online%")
 		self.assertEqual(pay.link, ONLINE_PAYMENT_URL)
 
-	def test_offline_is_the_default_and_free(self):
+	def test_online_is_the_default_on_hosted_sites(self):
+		args = wizard_args(efris_enabler_url="", efris_device_no="")
+		del args["efris_connection_mode"]
+		with patch.dict(frappe.conf, {"efris_default_connection_mode": None}), fake_http() as http:
+			setup_efris(args)
+		self.assertEqual(self.settings().connection_mode, "Online (URA)")
+		self.assertEqual(self.settings().enabled, 0, "Online waits for the business's own key")
+		self.assertEqual(http.calls, [])
+
+	def test_local_install_defaults_to_offline_and_free(self):
 		args = wizard_args()
 		del args["efris_connection_mode"]
-		with fake_http():
+		with patch.dict(frappe.conf, {"efris_default_connection_mode": "Offline Enabler"}), fake_http():
 			setup_efris(args)
 		self.assertEqual(self.settings().connection_mode, "Offline Enabler")
 		self.assertFalse(self.note_like("Pay for%"), "the free mode asks for no payment")
+
+	def test_boot_carries_the_default_for_the_slide(self):
+		boot = frappe._dict()
+		with patch.dict(frappe.conf, {"efris_default_connection_mode": "nonsense"}):
+			boot_session(boot)
+		self.assertEqual(boot.efris_default_connection_mode, "Online (URA)")
 
 	def test_setup_service_waits_for_our_visit_and_links_to_payment(self):
 		http = self.run_wizard(efris_setup_service=1, efris_device_no="")

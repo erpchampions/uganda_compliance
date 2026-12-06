@@ -130,3 +130,15 @@ Keys/passwords are uploaded in *E Invoicing Settings* by ops; they are never com
   lint errors), then tests on Frappe v15.108.0 + ERPNext v15.108.3. The legacy `ci.yml` (develop,
   unpinned Frappe, no ERPNext) no longer runs for PRs into `tillking-v15`.
 
+
+## Setup wizard: which EFRIS mode comes first (6 Dec 2026)
+
+Hosted sites (Frappe Cloud, demos) preselect and recommend **Online (URA)**. Online stays switched off until the business's own private key and its password are uploaded in E Invoicing Settings.
+
+A local install, such as the Till King installer, makes **Offline Enabler** the default by setting it in the site config:
+
+```
+bench --site <site> set-config efris_default_connection_mode "Offline Enabler"
+```
+
+Any other value, or no value, means Online. The server uses the same default when the wizard doesn't send a mode (`efris/setup_wizard.py: default_connection_mode`).
