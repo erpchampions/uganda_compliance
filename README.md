@@ -20,20 +20,25 @@ Uganda Compliance is a localization app for ERPNext designed to ensure complianc
 ---
 
 ## **System Requirements**
-- **ERPNext Versions Supported:** V13, V14, V15  
-- **Python Version:** 3.10  
+This is the `version-16` branch. Each ERPNext version has its own branch:
 
-Ensure Python 3.10 is set under **Bench Dependency** before or after creating your site.
+| Branch | Frappe / ERPNext | Python |
+|---|---|---|
+| `version-16` (this branch) | v16 | 3.14 or newer |
+| `version-15` | v15 | 3.10 or newer |
+| `version-13` | v13 | 3.10 or newer |
+
+The Python version comes from each branch's `pyproject.toml`. Ensure your bench runs that version before installing the app.
 
 ---
 
 ## **Installation**
-Run the following commands on your bench instance:
+Run the following commands on your bench instance, replacing `your-site` with your site's name:
 
 ```bash
-bench get-app ugandan_compliance
-bench install-app ugandan_compliance
-bench migrate
+bench get-app https://github.com/erpchampions/uganda_compliance --branch version-16
+bench --site your-site install-app uganda_compliance
+bench --site your-site migrate
 ```
 
 ---
