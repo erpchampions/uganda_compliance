@@ -15,7 +15,7 @@ from uganda_compliance.efris.doctype.e_invoicing_settings.e_invoicing_settings i
 )
 from uganda_compliance.efris.utils.utils import efris_log_error
 
-from .request_utils import fetch_data, guidv4, post_req
+from .request_utils import EFRISTimeoutError, fetch_data, guidv4, post_req
 
 
 def encrypt_aes_ecb(data, key):
@@ -85,6 +85,10 @@ def get_AES_key(tin, device_no, private_key, mode_post_url, brn):
 
         return base64.b64decode(aesKey)
 
+    except EFRISTimeoutError:
+        # Let the caller report the timeout, instead of a failure to encrypt
+        # with the key this function did not get.
+        raise
     except Exception as e:
         efris_log_error("An error occurred in get_AES_key(): " + str(e))
         return None
