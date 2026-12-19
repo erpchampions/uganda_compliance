@@ -1033,15 +1033,52 @@ def after_save_sales_invoice(doc, method):
         return
 
 
-@frappe.whitelist()
-def send_to_efris(doc):
-    if isinstance(doc, str):
-        doc = json.loads(doc)
-    # Convert dict to Frappe Document
-    if isinstance(doc, dict):
-        doc = frappe.get_doc(doc)
-    on_submit_sales_invoice(doc, "manual_submit")
+@frappe.whitelist(methods=["POST"])
+def send_to_efris(doc=None, name=None):
+    """
+    Manual "Submit To EFRIS" for a submitted Sales Invoice.
+
+    Only the invoice name is taken from the request. The invoice is loaded
+    from the database, so what is fiscalised is what was submitted, never a
+    document built by the browser. ``doc`` is still accepted for older
+    clients, and only its name is read.
+    """
+    name = _get_sales_invoice_name(doc, name)
+
+    # Lock the row so that two requests for one invoice (a double click, a
+    # retry) cannot both pass the checks below and fiscalise it twice.
+    invoice = frappe.get_doc("Sales Invoice", name, for_update=True)
+    invoice.check_permission("submit")
+
+    if invoice.docstatus != 1:
+        frappe.throw(_("Only a submitted Sales Invoice can be sent to EFRIS."))
+    if not invoice.get("efris_invoice"):
+        frappe.throw(_("Sales Invoice {0} is not an EFRIS invoice.").format(name))
+    if not invoice.is_return and invoice.get("efris_irn"):
+        frappe.throw(
+            _("Sales Invoice {0} has already been sent to EFRIS (FDN {1}).").format(
+                name, invoice.efris_irn
+            )
+        )
+
+    on_submit_sales_invoice(invoice, "manual_submit")
     return {"message": "Sales Invoice sent to EFRIS successfully.", "status": "success"}
+
+
+def _get_sales_invoice_name(doc=None, name=None):
+    """Return the Sales Invoice name from the request, whichever way it was sent."""
+    if not name and doc:
+        if isinstance(doc, str):
+            try:
+                doc = json.loads(doc)
+            except ValueError:
+                # a plain invoice name
+                pass
+        name = doc.get("name") if isinstance(doc, dict) else doc
+
+    if not name or not isinstance(name, str):
+        frappe.throw(_("The Sales Invoice to send to EFRIS is missing."))
+    return name
 
 
 def on_submit_sales_invoice(doc, method):

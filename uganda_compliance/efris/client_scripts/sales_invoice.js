@@ -379,7 +379,7 @@ async function add_custom_buttons(frm) {
             const response = await frappe.call({
               method:
                 "uganda_compliance.efris.api_classes.e_invoice.send_to_efris",
-              args: { doc: frm.doc },
+              args: { name: frm.doc.name },
               freeze: true,
               freeze_message: __("Submitting to EFRIS..."),
             });
