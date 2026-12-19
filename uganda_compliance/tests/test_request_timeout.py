@@ -17,7 +17,7 @@ URL = "https://efris.example.invalid/getInformation"
 
 
 def _throw(message, *args, **kwargs):
-	raise frappe.ValidationError(message)
+	raise kwargs.get("exc", frappe.ValidationError)(message)
 
 
 class TestPostReq(unittest.TestCase):
@@ -45,7 +45,7 @@ class TestPostReq(unittest.TestCase):
 			self.post.side_effect = error
 			self.log_error.reset_mock()
 
-			with self.assertRaises(frappe.ValidationError) as raised:
+			with self.assertRaises(request_utils.EFRISTimeoutError) as raised:
 				request_utils.post_req("{}", URL)
 
 			self.assertIn("did not respond", str(raised.exception))
@@ -62,3 +62,33 @@ class TestPostReq(unittest.TestCase):
 			request_utils.post_req("{}", None)
 
 		self.post.assert_not_called()
+
+
+class TestGetAESKey(unittest.TestCase):
+	"""The key exchange is the first call to URA, so it is where a timeout usually shows."""
+
+	def setUp(self):
+		from uganda_compliance.efris.api_classes import encryption_utils
+
+		self.encryption_utils = encryption_utils
+		patcher = patch("uganda_compliance.efris.api_classes.encryption_utils.post_req")
+		self.post_req = patcher.start()
+		self.addCleanup(patcher.stop)
+		log = patch("uganda_compliance.efris.api_classes.encryption_utils.efris_log_error")
+		self.log_error = log.start()
+		self.addCleanup(log.stop)
+
+	def _get_key(self):
+		return self.encryption_utils.get_AES_key("1000000000", "1000000000_01", MagicMock(), URL, "")
+
+	def test_timeout_is_passed_on(self):
+		self.post_req.side_effect = request_utils.EFRISTimeoutError("did not respond")
+
+		with self.assertRaises(request_utils.EFRISTimeoutError):
+			self._get_key()
+
+	def test_other_errors_still_return_no_key(self):
+		self.post_req.return_value = "not json"
+
+		self.assertIsNone(self._get_key())
+		self.log_error.assert_called_once()

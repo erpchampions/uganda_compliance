@@ -14,6 +14,10 @@ from uganda_compliance.efris.doctype.e_invoicing_settings.e_invoicing_settings i
 # worker, and the user's Submit, until the server's own timeout.
 EFRIS_REQUEST_TIMEOUT = 60
 
+
+class EFRISTimeoutError(frappe.ValidationError):
+    """URA did not answer in time. The request may still have been processed."""
+
 def fetch_data():
     now = get_ug_time_str()
     return {
@@ -78,6 +82,7 @@ def post_req(data, mode_post_url):
                 "URA EFRIS did not respond within {0} seconds. Check in EFRIS whether the document was issued before sending it again."
             ).format(EFRIS_REQUEST_TIMEOUT),
             title=_("EFRIS Timeout"),
+            exc=EFRISTimeoutError,
         )
     return response.text
 
