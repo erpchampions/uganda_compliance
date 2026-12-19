@@ -9,6 +9,11 @@ from uganda_compliance.efris.utils.utils import efris_log_info, efris_log_error
 
 from uganda_compliance.efris.doctype.e_invoicing_settings.e_invoicing_settings import get_e_company_settings, get_mode_private_key_path,get_mode_post_url
 
+# Seconds to wait for URA: for the connection, and then between bytes of the
+# response. Without a limit, a call that URA never answers holds the web
+# worker, and the user's Submit, until the server's own timeout.
+EFRIS_REQUEST_TIMEOUT = 60
+
 def fetch_data():
     now = get_ug_time_str()
     return {
@@ -56,11 +61,24 @@ def guidv4():
 
 def post_req(data, mode_post_url): 
     frappe.log(f"Mode post URl is {mode_post_url}")   
-    if mode_post_url:
-        url = mode_post_url    
+    if not mode_post_url:
+        frappe.throw(_("The EFRIS URL is not set in E Invoicing Settings."))
 
     headers = {"Content-Type": "application/json"}
-    response = requests.post(url, data=data, headers=headers)
+    try:
+        response = requests.post(
+            mode_post_url, data=data, headers=headers, timeout=EFRIS_REQUEST_TIMEOUT
+        )
+    except requests.exceptions.Timeout:
+        efris_log_error(f"EFRIS request timed out after {EFRIS_REQUEST_TIMEOUT}s: {mode_post_url}")
+        # URA may still have processed the request, so say so: sending an
+        # invoice again without checking can issue it twice.
+        frappe.throw(
+            _(
+                "URA EFRIS did not respond within {0} seconds. Check in EFRIS whether the document was issued before sending it again."
+            ).format(EFRIS_REQUEST_TIMEOUT),
+            title=_("EFRIS Timeout"),
+        )
     return response.text
 
 def get_ug_time_str():
